@@ -8,8 +8,11 @@ network-simplex ranking -> edge-label proxies -> normalize (dummy nodes) -> bord
 Brandes-Köpf x positioning -> y positioning -> undo/translate/edge intersections.
 
 ## Use
+
+Add the repository's `src` directory to the Nim search path.
+
 ```nim
-import src/dagre
+import nimaid/dagre
 let g = newGraph(multigraph = true, compound = true)
 g.label.rankdir = "LR"                       # nodesep, edgesep, ranksep, marginx/y, acyclicer,
                                              # ranker, align, rankalign are also supported
@@ -32,7 +35,7 @@ Everything in the supplied dagre TypeScript fork is implemented:
 - **dynamic re-layout** (`useDynamic`, on by default): calling `layout()` again on the same graph reuses the previous run for stability.
 
 ## Layout of the code
-- `src/dagre.nim` – public entry; `src/dagre/*.nim` – graphlib, util, acyclic, rank, nesting, normalize, order, position, layout.
+- `../src/nimaid/dagre.nim` – public entry; `../src/nimaid/dagre/*.nim` – graphlib, util, acyclic, rank, nesting, normalize, order, position, layout.
 
 ## Performance
 The hot paths run on flat integer arrays instead of string-keyed graphs: network simplex (incremental cut values,

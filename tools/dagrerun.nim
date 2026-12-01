@@ -1,6 +1,6 @@
 ## Reads a graph JSON (same shape as the MMD_DUMP_LAYOUT "pre" records), runs dagre_nim, prints result JSON.
 import std/[json, os]
-import dagre/[graphlib, layout, order]
+import nimaid/dagre/[graphlib, layout, order]
 
 let j = parseFile(paramStr(1))
 let g = newGraph(multigraph = true, compound = true)

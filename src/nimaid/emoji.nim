@@ -1,6 +1,7 @@
 ## Colour emoji from Noto Color Emoji (OpenType-SVG): cmap + GSUB ligatures -> per-glyph standalone SVG.
 import std/[tables, strutils, unicode, algorithm]
 import inflate
+import private/labelpictures
 
 type
   Lig = object
@@ -265,3 +266,7 @@ proc emojiSvg*(cluster: string): string =
 
 const emojiAdvanceEm* = 1.25
 const emojiHeightEm* = 1.2
+
+labelPictureProvider = LabelPictureProvider(
+  clusterLength: clusterAt, svgForCluster: emojiSvg, advanceEm: emojiAdvanceEm,
+)

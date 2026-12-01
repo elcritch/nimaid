@@ -1,5 +1,5 @@
 import std/[math, algorithm]
-import dagre/graphlib
+import ./dagre/graphlib
 export graphlib.Point
 
 

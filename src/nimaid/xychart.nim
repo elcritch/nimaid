@@ -1,7 +1,7 @@
 ## XY charts (Mermaid `xychart` / `xychart-beta`): bar + line plots, band/linear axes, legend, horizontal orientation.
 ## Port of xychart.jison, xychartDb.ts and chartBuilder/* (orchestrator, axes, plots, title, legend).
 import std/[strutils, math, options, json, tables, algorithm, sequtils]
-import gfx, theme, painter, textmetrics, drawkit, config, chartheme, chartkit
+import scenegraph, theme, scenepainter, textmetrics, drawkit, config, chartheme, chartkit
 
 type
   AxisKind = enum akBand, akLinear

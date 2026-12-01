@@ -211,7 +211,8 @@ src/nimaid.nim            public library API
 src/nimaid/               parsers, layout, painters, charts, encoders (see docs/architecture.md)
 src/nimaid/purevg.nim     PureVG engine API   ┐
 src/nimaid/purevg/        core · raster · stroke · ttf · svgload     ┘ the vector engine
-dagre_nim/                graph layout library (dagre port)
+src/nimaid/dagre/         bundled graph layout library
+dagre_nim/                standalone Dagre examples and tests
 fonts/                    DejaVu Sans + Noto Color Emoji
 examples/                 sample diagrams with golden PNGs
 docs/                     documentation, tutorial sources, images

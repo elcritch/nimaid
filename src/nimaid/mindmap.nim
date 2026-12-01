@@ -1,6 +1,6 @@
 ## Mindmaps: indentation tree, balanced left/right layout, coloured branches.
 import std/[strutils, options, math]
-import gfx, theme, label, textmetrics, painter, drawkit, shapes, shapereg, dagre_adapter
+import scenegraph, theme, label, textmetrics, scenepainter, drawkit, shapes, shapereg, dagre_adapter
 
 type
   MNode = ref object

@@ -1,6 +1,6 @@
 ## Small drawing helpers shared by the non-graph diagrams (gantt, gitgraph, mindmap).
 import std/[options, math, strutils]
-import gfx, theme
+import scenegraph, theme
 
 proc hsl*(h, s, l: float, a = 255): Color =
   let c = (1 - abs(2 * l - 1)) * s

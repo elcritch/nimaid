@@ -1,6 +1,6 @@
 ## Reads a JSON graph spec, lays it out, prints JSON result (for diffing against dagre JS).
 import std/[json, os, strutils]
-import ../src/dagre
+import ../../src/nimaid/dagre
 
 proc num(j: JsonNode, k: string, d: float): float =
   if j.hasKey(k): j[k].getFloat else: d

@@ -1,6 +1,6 @@
 ## Pie charts (Mermaid `pie`): grammar from pie.langium, geometry/colours from pieRenderer.ts + themes.
 import std/[strutils, math, options, tables, json]
-import gfx, theme, painter, textmetrics, drawkit, config, chartheme, chartkit
+import scenegraph, theme, scenepainter, textmetrics, drawkit, config, chartheme, chartkit
 
 type PieData = object
   title: string

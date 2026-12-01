@@ -14,7 +14,7 @@ nim c -r docs/examples/hello.nim
 From another project, add the paths yourself:
 
 ```sh
-nim c --path:/path/to/nimaid/src --path:/path/to/nimaid/dagre_nim/src myprog.nim
+nim c --path:/path/to/nimaid/src myprog.nim
 ```
 
 or declare it in your `.nimble` file and let nimble resolve it. Either way, `import nimaid` brings in the public API.
