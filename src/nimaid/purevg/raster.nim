@@ -2,6 +2,10 @@
 ## 16 sub-scanlines, exact horizontal coverage, true nonzero / even-odd winding.
 import std/[math, algorithm]
 import core
+from ./painttypes import Ramp
+
+export painttypes.Ramp
+
 const SS = 16
 type
   Mask* = object
@@ -89,8 +93,6 @@ proc compositeGroup*(dst: var Layer, src: Layer, opacity: float) =
     let inv = 1 - sa
     for c in 0..2: dst.px[i * 4 + c] = dst.px[i * 4 + c] * inv + src.px[i * 4 + c] * opacity.float32
     dst.px[i * 4 + 3] = dst.px[i * 4 + 3] * inv + sa
-
-type Ramp* = array[256, array[4, float32]]   ## straight RGBA
 
 proc blendGradient*(L: var Layer, m: Mask, ramp: ref Ramp, radial: bool, t: array[6, float],
                     devToImg: Mat, alpha: float) =

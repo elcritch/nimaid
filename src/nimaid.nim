@@ -2,12 +2,12 @@ import std/strutils
 import nimaid/[sankey, treemap, radar, kanban, packet, journey, quadrant, timeline, xychart, pie, chartheme, chartkit, gantt, gitgraph, mindmap, diagrams, gfx, gif, config, sequence, detect, emoji, types, theme, flowdb,
                 dagre_adapter, painter, rasteroutput, label, textmetrics, png, scenes]
 import nimaid/svg except toSvg, renderMermaidToSvg
-import nimaid/svgpictures
 from nimaid/purevg import pvg_engine_init, pvg_engine_term
+from nimaid/purevg/svgload import loadSvg
 export sankey, treemap, radar, kanban, packet, journey, quadrant, timeline, xychart, pie, chartheme, chartkit, gantt, gitgraph, mindmap, diagrams, gfx, gif, config, sequence, detect, emoji, types, theme, flowdb, dagre_adapter, painter,
        rasteroutput, label, textmetrics, png
 export scenes except loadMermaidFont
-export svg.SvgTextMode, svgpictures.toSvg
+export svg.SvgTextMode
 
 const nimaidVersion* = "0.6.1"
 
@@ -25,6 +25,11 @@ proc renderMermaidToImage*(text, fontPath: string, scale = 2.0, emojiFontPath = 
 proc renderSequenceToImage*(text: string, th: FlowTheme = defaultTheme(), scale = 2.0): RenderedImage =
   let (scene, bounds) = sequenceScene(text, th)
   rasterizeScene(scene, bounds, th, 0.0, scale)
+
+proc toSvg*(root: Node, w, h: int, bg: array[4, uint8],
+            fontFamily = DefaultSvgFontFamily, textMode = stPaths): string =
+  ## Serialize the scene and flatten embedded SVG pictures into vector shapes.
+  svg.toSvgWithPictureLoader(root, w, h, fontFamily, textMode, loadSvg)
 
 proc renderMermaidToSvg*(text, fontPath: string, emojiFontPath = "", themeName = "", svgText = false): string =
   ## Vector output (scale 1). Text is outlined (exact, font-independent) unless svgText=true (live <text>).

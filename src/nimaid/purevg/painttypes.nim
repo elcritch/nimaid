@@ -7,7 +7,7 @@ type
     PVG_RESULT_SYSTEM_ERROR, PVG_RESULT_UNKNOWN = 255
   Pvg_Stroke_Cap* = enum PVG_STROKE_CAP_BUTT = 0, PVG_STROKE_CAP_ROUND, PVG_STROKE_CAP_SQUARE
   Pvg_Stroke_Join* = enum PVG_STROKE_JOIN_MITER = 0, PVG_STROKE_JOIN_ROUND, PVG_STROKE_JOIN_BEVEL
-  GradientRamp = array[256, array[4, float32]]
+  Ramp* = array[256, array[4, float32]]   ## straight RGBA
   Pvg_Stop* = object
     offset*: float
     r*, g*, b*, a*: uint8
@@ -15,7 +15,7 @@ type
     ## linear gradient in the shape's own coordinate space (like SVG gradientUnits="userSpaceOnUse")
     x1*, y1*, x2*, y2*: float
     stops*: seq[Pvg_Stop]
-    ramp: ref GradientRamp
+    ramp: ref Ramp
 
 proc pvg_linear_gradient_new*(x1, y1, x2, y2: cfloat): Pvg_Gradient =
   Pvg_Gradient(x1: x1, y1: y1, x2: x2, y2: y2)
@@ -23,7 +23,7 @@ proc pvg_gradient_add_stop*(g: Pvg_Gradient, offset: cfloat, r, gr, b, a: uint8)
   if g == nil: return PVG_RESULT_INVALID_ARGUMENT
   g.stops.add Pvg_Stop(offset: offset, r: r, g: gr, b: b, a: a); g.ramp = nil; PVG_RESULT_SUCCESS
 
-proc gradientRamp*(g: Pvg_Gradient): ref GradientRamp =
+proc gradientRamp*(g: Pvg_Gradient): ref Ramp =
   if g.ramp != nil: return g.ramp
   new(g.ramp)
   let n = g.stops.len

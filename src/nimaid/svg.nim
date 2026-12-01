@@ -1,22 +1,107 @@
-## SVG serialization and a Mermaid-to-SVG entry point.
-import std/[strformat, strutils, tables]
-
+## Serialises a gfx scene graph to SVG (vector output).
+##
+## * Text is outlined by default: glyphs are defined once (<defs>) and placed with <use>, using the same
+##   TTF layout engine as the raster output, so the SVG is pixel-faithful and needs no installed font.
+##   `stText` emits live <text> instead (explicit baseline + textLength so it still fits the boxes).
+## * With a picture loader, emoji are flattened into native <path>/gradient definitions,
+##   defined once per distinct emoji and re-used with <use>.
+import std/[strutils, strformat, tables, math]
 import ./[gfx, scenes, textmetrics]
-import ./purevg/[core, fonts, painttypes]
-import ./private/svgformat
+import ./purevg/[core, fonts, painttypes, pictures]
 
 export scenes.Composed, scenes.buildMermaidSceneLoaded
 export textmetrics.initTextMetrics, textmetrics.initTextMetricsData
 
 type
   SvgTextMode* = enum stPaths, stText
-  SvgPictureDefinition* = tuple[id: string, width, height: float]
-  SvgPictureResolver* = proc(data: string, definitions: var string,
-                             gradientCount: var int): SvgPictureDefinition {.closure.}
+  SvgPictureLoader* = proc(data: string): Picture {.nimcall.}
 
-const
-  PtToPx = 96.0 / 72.0   # PureVG font sizes are points
-  DefaultSvgFontFamily* = "'DejaVu Sans', Verdana, 'Trebuchet MS', Arial, sans-serif"
+const PtToPx = 96.0 / 72.0   # PureVG font sizes are points
+const DefaultSvgFontFamily* = "'DejaVu Sans', Verdana, 'Trebuchet MS', Arial, sans-serif"
+
+proc f(v: float): string =
+  var s = formatFloat(v, ffDecimal, 2)
+  if '.' in s:
+    s = s.strip(leading = false, chars = {'0'})
+    s = s.strip(leading = false, chars = {'.'})
+  if s == "" or s == "-0": "0" else: s
+
+proc ff(v: float): string =
+  ## high-precision number for matrices / gradient transforms
+  var s = formatFloat(v, ffDecimal, 6)
+  if '.' in s:
+    s = s.strip(leading = false, chars = {'0'})
+    s = s.strip(leading = false, chars = {'.'})
+  if s == "" or s == "-0": "0" else: s
+
+proc num(v: float, dec: int): string =
+  ## shortest decimal form, no leading zero (".5", "-.5")
+  var t = formatFloat(v, ffDecimal, dec)
+  if '.' in t:
+    t = t.strip(leading = false, chars = {'0'}).strip(leading = false, chars = {'.'})
+  if t == "" or t == "-0": return "0"
+  if t.startsWith("0."): t = t[1 .. ^1]
+  elif t.startsWith("-0."): t = "-" & t[2 .. ^1]
+  t
+
+proc relPath(segs: openArray[Seg], dec: int): string =
+  ## Relative-command path data. Rounding is tracked on the rounded current point, so it never drifts.
+  let q = pow(10.0, dec.float)
+  template rd(v: float): float = round(v * q) / q
+  var cxp, cyp, sx, sy = 0.0
+  var last = ' '
+  var first = true
+  proc put(o: var string, v: float, dec: int) =
+    let t = num(v, dec)
+    if o.len > 0 and o[^1] in {'0' .. '9', '.'} and t[0] != '-': o.add ' '
+    o.add t
+  for sg in segs:
+    case sg.op
+    of 'M':
+      let x = rd(sg.v[0]); let y = rd(sg.v[1])
+      if first: result.add "M"; result.put(x, dec); result.put(y, dec)
+      else: result.add "m"; result.put(x - cxp, dec); result.put(y - cyp, dec)
+      cxp = x; cyp = y; sx = x; sy = y; last = 'm'; first = false
+    of 'L':
+      let x = rd(sg.v[0]); let y = rd(sg.v[1])
+      if y == cyp and x != cxp:
+        if last != 'h': result.add "h"
+        result.put(x - cxp, dec); last = 'h'
+      elif x == cxp and y != cyp:
+        if last != 'v': result.add "v"
+        result.put(y - cyp, dec); last = 'v'
+      elif x == cxp and y == cyp: continue
+      else:
+        if last != 'l': result.add "l"
+        result.put(x - cxp, dec); result.put(y - cyp, dec); last = 'l'
+      cxp = x; cyp = y
+    of 'Q':
+      let x1 = rd(sg.v[0]); let y1 = rd(sg.v[1]); let x = rd(sg.v[2]); let y = rd(sg.v[3])
+      if last != 'q': result.add "q"
+      for v in [x1 - cxp, y1 - cyp, x - cxp, y - cyp]: result.put(v, dec)
+      cxp = x; cyp = y; last = 'q'
+    of 'C':
+      let a = rd(sg.v[0]); let b = rd(sg.v[1]); let c = rd(sg.v[2]); let d = rd(sg.v[3])
+      let x = rd(sg.v[4]); let y = rd(sg.v[5])
+      if last != 'c': result.add "c"
+      for v in [a - cxp, b - cyp, c - cxp, d - cyp, x - cxp, y - cyp]: result.put(v, dec)
+      cxp = x; cyp = y; last = 'c'
+    else:
+      result.add "z"; cxp = sx; cyp = sy; last = 'z'
+
+proc f3(v: float): string =
+  ## opacities need 3 decimals so the SVG matches the exact 8-bit alpha used by the rasteriser
+  var s = formatFloat(v, ffDecimal, 3)
+  if '.' in s:
+    s = s.strip(leading = false, chars = {'0'}).strip(leading = false, chars = {'.'})
+  if s == "" or s == "-0": "0" else: s
+
+proc esc(s: string): string =
+  s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+
+proc rgbAttr(c: array[4, uint8], name: string): string =
+  result = &" {name}=\"rgb({c[0]},{c[1]},{c[2]})\""
+  if c[3] != 255: result.add &" {name}-opacity=\"{f3(float(c[3]) / 255.0)}\""
 
 proc transformStr(n: Node): string =
   var parts: seq[string]
@@ -29,15 +114,17 @@ proc transformAttr(n: Node): string =
   let t = transformStr(n)
   if t.len > 0: &" transform=\"{t}\"" else: ""
 
-type SvgWriter = object
+type Ctx = object
   defs: string
-  glyphIds: Table[string, string]
+  glyphIds: Table[string, string]      ## "font:code" -> id ("" = blank glyph)
+  picIds: Table[string, string]        ## emoji svg text -> def id
+  picCache: Table[string, Picture]
   mode: SvgTextMode
   fontFamily: string
-  resolvePicture: SvgPictureResolver
-  nGlyph, nGrad: int
+  nGlyph, nPic, nGrad: int
+  loadPicture: SvgPictureLoader
 
-proc gradAttr(cx: var SvgWriter, g: Pvg_Gradient, name: string): string =
+proc gradAttr(cx: var Ctx, g: Pvg_Gradient, name: string): string =
   inc cx.nGrad
   let id = &"lg{cx.nGrad}"
   var stops = ""
@@ -48,8 +135,63 @@ proc gradAttr(cx: var SvgWriter, g: Pvg_Gradient, name: string): string =
   cx.defs.add &"<linearGradient id=\"{id}\" gradientUnits=\"userSpaceOnUse\" x1=\"{f(g.x1)}\" y1=\"{f(g.y1)}\" x2=\"{f(g.x2)}\" y2=\"{f(g.y2)}\">{stops}</linearGradient>\n"
   &" {name}=\"url(#{id})\""
 
+# ---------------------------------------------------------------- emoji / pictures
+proc paintAttr(cx: var Ctx, pp: PicPaint, name, picId: string): string =
+  case pp.kind
+  of 1:
+    let r = int(round(pp.rgba[0] * 255)); let g = int(round(pp.rgba[1] * 255)); let b = int(round(pp.rgba[2] * 255))
+    result = &" {name}=\"rgb({r},{g},{b})\""
+    if pp.rgba[3] < 0.999: result.add &" {name}-opacity=\"{f(pp.rgba[3])}\""
+  of 2, 3:
+    inc cx.nGrad
+    let id = &"{picId}g{cx.nGrad}"
+    let inv = inverse(Mat(a: pp.xf[0], b: pp.xf[1], c: pp.xf[2], d: pp.xf[3], e: pp.xf[4], f: pp.xf[5]))
+    let tr = &"matrix({ff(inv.a)} {ff(inv.b)} {ff(inv.c)} {ff(inv.d)} {ff(inv.e)} {ff(inv.f)})"
+    var stops = ""
+    for (off, c) in pp.stops:
+      stops.add &"<stop offset=\"{ff(off)}\" stop-color=\"rgb({int(round(c[0] * 255))},{int(round(c[1] * 255))},{int(round(c[2] * 255))})\""
+      if c[3] < 0.999: stops.add &" stop-opacity=\"{f(c[3])}\""
+      stops.add "/>"
+    if pp.kind == 2:
+      cx.defs.add &"<linearGradient id=\"{id}\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\" gradientTransform=\"{tr}\">{stops}</linearGradient>\n"
+    else:
+      cx.defs.add &"<radialGradient id=\"{id}\" gradientUnits=\"userSpaceOnUse\" cx=\"0\" cy=\"0\" r=\"1\" gradientTransform=\"{tr}\">{stops}</radialGradient>\n"
+    result = &" {name}=\"url(#{id})\""
+  else:
+    if name == "fill": result = " fill=\"none\""
+
+proc pictureDef(cx: var Ctx, svg: string): tuple[id: string, pic: Picture] =
+  if svg in cx.picIds: return (cx.picIds[svg], cx.picCache[svg])
+  var pic: Picture
+  try: pic = cx.loadPicture(svg) except CatchableError: pic = nil
+  if pic == nil or pic.shapes.len == 0: return ("", nil)
+  inc cx.nPic
+  let id = &"e{cx.nPic}"
+  let dec = if pic.w >= 1000: 0 elif pic.w >= 100: 1 else: 2   # large-viewBox emoji need fewer decimals
+  var body = &"<g id=\"{id}\">"
+  for sh in pic.shapes:
+    if sh.segs.len == 0: continue
+    var a = &"<path d=\"{relPath(sh.segs, dec)}\"" & cx.paintAttr(sh.fill, "fill", id)
+    if sh.fill.kind != 0 and sh.evenOdd: a.add " fill-rule=\"evenodd\""
+    if sh.stroke.kind != 0 and sh.sw > 0:
+      a.add cx.paintAttr(sh.stroke, "stroke", id) & &" stroke-width=\"{f(sh.sw)}\""
+      if sh.join == 1: a.add " stroke-linejoin=\"round\""
+      elif sh.join == 2: a.add " stroke-linejoin=\"bevel\""
+      if sh.cap == 1: a.add " stroke-linecap=\"round\""
+      elif sh.cap == 2: a.add " stroke-linecap=\"square\""
+      if sh.dash.len > 0:
+        var ds: seq[string]
+        for v in sh.dash: ds.add f(v)
+        a.add &" stroke-dasharray=\"{ds.join(\",\")}\""
+    if sh.opacity < 0.999: a.add &" opacity=\"{f(sh.opacity)}\""
+    body.add a & "/>"
+  body.add "</g>\n"
+  cx.defs.add body
+  cx.picIds[svg] = id; cx.picCache[svg] = pic
+  (id, pic)
+
 # ---------------------------------------------------------------- text
-proc glyphId(cx: var SvgWriter, font: string, code: int): string =
+proc glyphId(cx: var Ctx, font: string, code: int): string =
   let key = font & ":" & $code
   if key in cx.glyphIds: return cx.glyphIds[key]
   let d = relPath(glyphSegs(font, code), 0)
@@ -60,7 +202,7 @@ proc glyphId(cx: var SvgWriter, font: string, code: int): string =
   cx.glyphIds[key] = id
   id
 
-proc emitText(cx: var SvgWriter, n: Node, o: var string, op: string) =
+proc emitText(cx: var Ctx, n: Node, o: var string, op: string) =
   if n.text.strip().len == 0: return
   let pl = placeGlyphs(n.font, n.text, cfloat(n.size).float, cfloat(n.ax).float, cfloat(n.ay).float)
   let tx = if n.hasT: n.tx else: 0.0
@@ -93,7 +235,7 @@ proc emitText(cx: var SvgWriter, n: Node, o: var string, op: string) =
     o.add &"<g xml:space=\"preserve\" font-family=\"{cx.fontFamily}\" font-size=\"{f(n.size * PtToPx)}\"{fill}{transformAttr(n)}{op}>{t}</g>\n"
 
 # ---------------------------------------------------------------- scene
-proc emit(cx: var SvgWriter, n: Node, o: var string) =
+proc emit(cx: var Ctx, n: Node, o: var string) =
   let op = if n.opacity != 255: &" opacity=\"{f3(float(n.opacity) / 255.0)}\"" else: ""
   case n.kind
   of nkScene:
@@ -125,24 +267,24 @@ proc emit(cx: var SvgWriter, n: Node, o: var string) =
   of nkText:
     cx.emitText(n, o, op)
   of nkPicture:
-    if n.svg.len == 0 or cx.resolvePicture.isNil: return
-    let (id, width, height) = cx.resolvePicture(n.svg, cx.defs, cx.nGrad)
+    if n.svg.len == 0 or cx.loadPicture.isNil: return
+    let (id, pic) = cx.pictureDef(n.svg)
     if id.len == 0: return
-    let pw = if n.pw > 0: n.pw else: width
-    let ph = if n.ph > 0: n.ph else: height
-    let ps = min(pw / width, ph / height)
+    let pw = if n.pw > 0: n.pw else: pic.w
+    let ph = if n.ph > 0: n.ph else: pic.h
+    let ps = min(pw / pic.w, ph / pic.h)
     var parts: seq[string]
     let t = transformStr(n)
     if t.len > 0: parts.add t
-    let ox = (pw - width * ps) / 2; let oy = (ph - height * ps) / 2
+    let ox = (pw - pic.w * ps) / 2; let oy = (ph - pic.h * ps) / 2
     if abs(ox) > 1e-6 or abs(oy) > 1e-6: parts.add &"translate({f(ox)} {f(oy)})"
     parts.add &"scale({ff(ps)})"
     o.add &"<use xlink:href=\"#{id}\" transform=\"{parts.join(\" \")}\"{op}/>\n"
 
-proc toSvgWithResolver*(root: Node, w, h: int, fontFamily: string,
-                        textMode: SvgTextMode, resolvePicture: SvgPictureResolver): string =
-  ## Serialize a scene, with an optional resolver for embedded SVG pictures.
-  var cx = SvgWriter(mode: textMode, fontFamily: fontFamily, resolvePicture: resolvePicture)
+proc toSvgWithPictureLoader*(root: Node, w, h: int, fontFamily: string,
+                             textMode: SvgTextMode, loadPicture: SvgPictureLoader): string =
+  ## Serialize a scene, using the supplied loader for embedded pictures.
+  var cx = Ctx(mode: textMode, fontFamily: fontFamily, loadPicture: loadPicture)
   var body = ""
   cx.emit(root, body)
   result = &"<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\" role=\"img\">\n"
@@ -153,11 +295,11 @@ proc toSvgWithResolver*(root: Node, w, h: int, fontFamily: string,
 proc toSvg*(root: Node, w, h: int, bg: array[4, uint8],
             fontFamily = DefaultSvgFontFamily, textMode = stPaths): string =
   ## Serialize a scene as SVG. The scene itself contains its background.
-  toSvgWithResolver(root, w, h, fontFamily, textMode, nil)
+  toSvgWithPictureLoader(root, w, h, fontFamily, textMode, nil)
 
 proc toSvg*(scene: Composed, textMode = stPaths): string =
   ## Serialize a composed Mermaid scene as SVG.
-  toSvgWithResolver(scene.root, scene.width, scene.height, DefaultSvgFontFamily, textMode, nil)
+  toSvgWithPictureLoader(scene.root, scene.width, scene.height, DefaultSvgFontFamily, textMode, nil)
 
 proc renderMermaidToSvg*(text, fontPath: string, themeName = "", svgText = false): string =
   ## Render Mermaid as SVG using the supplied TrueType font.

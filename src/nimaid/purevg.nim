@@ -3,7 +3,7 @@
 import std/[tables, math, strutils]
 import purevg/[core, fonts, painttypes, raster, stroke, ttf, svgload]
 
-export painttypes except gradientRamp
+export painttypes except Ramp, gradientRamp
 export fonts.pvg_font_load_data, fonts.pvg_font_load, fonts.pvg_font_unload
 export fonts.GlyphPlace, fonts.LinePlace, fonts.TextPlace, fonts.glyphSegs
 
