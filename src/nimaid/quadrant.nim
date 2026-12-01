@@ -1,7 +1,7 @@
 ## Quadrant charts (Mermaid `quadrantChart`): grammar from quadrant.jison, layout from quadrantBuilder.ts, drawing
 ## order from quadrantRenderer.ts.
 import std/[strutils, math, options, json, tables]
-import scenegraph, theme, scenepainter, textmetrics, drawkit, config, chartheme, chartkit
+import gfx, theme, painter, textmetrics, drawkit, config, chartheme, chartkit
 
 type
   PointStyle = object

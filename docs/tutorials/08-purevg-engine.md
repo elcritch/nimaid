@@ -133,7 +133,7 @@ discard pvg_engine_term()
 `nimaid/gfx` exposes the **same `pvg_*` function names** but *records* a scene graph instead of drawing. You can then replay it as pixels or serialise it to SVG:
 
 ```nim
-import nimaid/[gfx, svg, png]
+import nimaid/[gfx, svg, rasteroutput, png]
 from nimaid/purevg import pvg_engine_init, pvg_font_load        # qualified to avoid clashing with gfx
 
 discard pvg_engine_init(0)

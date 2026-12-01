@@ -1,7 +1,7 @@
 ## Kanban boards (Mermaid `kanban`): indentation grammar (kanban.jison, mindmap-like), metadata `@{ticket, assigned, priority}`,
 ## layout from kanbanRenderer.ts + shapes/kanbanItem.ts + clusters.js (kanbanSection) + styles.ts.
 import std/[strutils, math, options, json]
-import scenegraph, theme, scenepainter, textmetrics, drawkit, config, chartheme, chartkit
+import gfx, theme, painter, textmetrics, drawkit, config, chartheme, chartkit
 
 type
   Item = object

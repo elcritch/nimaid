@@ -36,7 +36,8 @@ This page explains how nimaid turns text into pixels and vectors, and why it is 
 | `chartkit` | chart helpers: SVG-style text placement by baseline/anchor (incl. rotation), arcs and wedges, arrowheads, shape styling |
 | `chartheme` | Mermaid's evaluated theme variables for all five themes (embedded JSON), CSS colour parsing (`#hex`, `rgb()`, `hsl()`, names), diagram overrides |
 | `config` | flowchart theme scanner **and** a structured reader (`readConfig`) for nested `%%{init}%%` / YAML front-matter config |
-| `painter` | flowchart painting, `rasterizeScene`, `RenderedImage` |
+| `painter` | flowchart painting and scene composition |
+| `rasteroutput` | scene replay, `rasterizeScene`, `RenderedImage` |
 | `gfx` | recording scene graph (same API as the engine) |
 | `svg` | scene graph → SVG |
 | `deflate`, `png`, `quant`, `gif` | own DEFLATE, adaptive-filter PNG, median-cut quantiser, GIF89a |

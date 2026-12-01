@@ -2,7 +2,7 @@
 ## Geometry follows Mermaid's SVG renderers, which use CSS pixels; the engine takes text sizes in points,
 ## so everything here converts (px * 0.75) and places text by BASELINE like SVG does.
 import std/[math, options, strutils]
-import scenegraph, theme, textmetrics, drawkit
+import gfx, theme, textmetrics, drawkit
 
 type
   ChartError* = object of CatchableError

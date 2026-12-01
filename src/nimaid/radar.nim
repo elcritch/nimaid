@@ -1,6 +1,6 @@
 ## Radar charts (Mermaid `radar-beta`): radar.langium + db.ts + renderer.ts + styles.ts.
 import std/[strutils, math, options, json, tables]
-import scenegraph, theme, scenepainter, textmetrics, drawkit, config, chartheme, chartkit
+import gfx, theme, painter, textmetrics, drawkit, config, chartheme, chartkit
 
 type
   Axis = object

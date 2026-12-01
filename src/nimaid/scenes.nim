@@ -1,12 +1,12 @@
 ## Mermaid parsing, layout, and scene composition shared by the output backends.
 import ./[
   sankey, treemap, radar, kanban, packet, journey, quadrant, timeline, xychart, pie,
-  chartheme, gantt, gitgraph, mindmap, diagrams, config, sequencescene, detect,
-  preprocess, theme, flowdb, flowparser, dagre_adapter, scenepainter,
+  chartheme, gantt, gitgraph, mindmap, diagrams, config, sequence, detect,
+  preprocess, theme, flowdb, flowparser, dagre_adapter, painter,
   textmetrics,
 ]
 
-export scenepainter.Composed
+export painter.Composed
 
 const hasEmbeddedFont* = defined(nimaidEmbedFont)
   ## true when built with -d:nimaidEmbedFont: DejaVu Sans is compiled in and used when no font path is given.

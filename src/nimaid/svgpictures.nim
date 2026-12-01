@@ -1,7 +1,7 @@
 ## Optional picture flattening for the full SVG renderer.
 import std/[math, strformat, strutils, tables]
 
-import ./[scenegraph, svg]
+import ./[gfx, svg]
 import ./purevg/[core, svgload]
 import ./private/svgformat
 

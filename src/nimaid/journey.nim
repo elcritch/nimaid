@@ -1,7 +1,7 @@
 ## User journey diagrams (Mermaid `journey`). Drawing primitives from svgDraw.js (drawFace/drawTask/drawSection/legend),
 ## layout constants from the journey config defaults; colours from the theme (fillType0..6, textColor).
 import std/[strutils, math, options, tables, json]
-import scenegraph, theme, scenepainter, textmetrics, drawkit, config, chartheme, chartkit
+import gfx, theme, painter, textmetrics, drawkit, config, chartheme, chartkit
 
 type
   Task = object

@@ -1,6 +1,6 @@
 ## Packet diagrams (Mermaid `packet` / `packet-beta`): packet.langium + parser.ts (row splitting) + renderer.ts.
 import std/[strutils, math, options, json]
-import scenegraph, theme, scenepainter, textmetrics, drawkit, config, chartheme, chartkit
+import gfx, theme, painter, textmetrics, drawkit, config, chartheme, chartkit
 
 type
   Block = object

@@ -111,8 +111,10 @@ let diagram = renderMermaidToSvg("flowchart LR\n  A --> B", "fonts/DejaVuSans.tt
 
 Applications that load a font once can use `initTextMetrics` or `initTextMetricsData`, then `buildMermaidSceneLoaded` and `toSvg(scene)`. For embedded SVG pictures, including color emoji, use the full `nimaid` API.
 
+`nimaid/sequence` provides sequence parsing and scene composition. Import `nimaid` for `renderSequenceToImage`, or `nimaid/rasteroutput` for the low-level raster functions.
+
 ```nim
-# nimaid/scenegraph records a scene. nimaid/gfx also supports replay to RGBA.
+# nimaid/gfx records a scene. nimaid/rasteroutput replays it to RGBA.
 proc renderRgba*(root: Node, w, h: int): seq[byte]
 
 # nimaid/svg

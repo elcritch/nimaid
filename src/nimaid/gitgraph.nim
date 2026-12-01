@@ -1,6 +1,6 @@
 ## Git graphs: commit / branch / checkout / merge / cherry-pick, left-to-right lanes (Mermaid-style thick lines).
 import std/[strutils, options, tables, math]
-import scenegraph, theme, label, textmetrics, scenepainter, drawkit
+import gfx, theme, label, textmetrics, painter, drawkit
 
 type
   Commit = object

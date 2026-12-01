@@ -9,7 +9,7 @@ Brandes-Köpf x positioning -> y positioning -> undo/translate/edge intersection
 
 ## Use
 
-Add the repository's `src` directory to the Nim search path.
+From this directory, run `nim c -r example.nim`. The local `config.nims` adds the repository's `src` directory for the example and test driver.
 
 ```nim
 import nimaid/dagre

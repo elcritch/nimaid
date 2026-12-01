@@ -1,7 +1,7 @@
 ## PureVG-backed text measurement and label drawing, with colour-emoji runs.
 ## Fonts are registered by file name (without extension).
 import std/[os, strutils]
-import scenegraph, label, theme
+import gfx, label, theme
 import private/labelpictures
 import purevg/[core, fonts, painttypes]
 

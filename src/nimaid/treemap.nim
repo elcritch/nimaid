@@ -1,7 +1,7 @@
 ## Treemap diagrams (Mermaid `treemap` / `treemap-beta`): treemap.langium + db/utils (hierarchy) + renderer.ts.
 ## Includes d3-hierarchy's squarified treemap tiling (paddingInner/Top/Left/Right/Bottom, round) and d3 ordinal colour scales.
 import std/[strutils, math, options, json, tables, algorithm]
-import scenegraph, theme, scenepainter, textmetrics, drawkit, config, chartheme, chartkit
+import gfx, theme, painter, textmetrics, drawkit, config, chartheme, chartkit
 
 type
   Node = ref object

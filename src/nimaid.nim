@@ -1,11 +1,11 @@
 import std/strutils
 import nimaid/[sankey, treemap, radar, kanban, packet, journey, quadrant, timeline, xychart, pie, chartheme, chartkit, gantt, gitgraph, mindmap, diagrams, gfx, gif, config, sequence, detect, emoji, types, theme, flowdb,
-                dagre_adapter, painter, label, textmetrics, png, scenes]
+                dagre_adapter, painter, rasteroutput, label, textmetrics, png, scenes]
 import nimaid/svg except toSvg, renderMermaidToSvg
 import nimaid/svgpictures
 from nimaid/purevg import pvg_engine_init, pvg_engine_term
 export sankey, treemap, radar, kanban, packet, journey, quadrant, timeline, xychart, pie, chartheme, chartkit, gantt, gitgraph, mindmap, diagrams, gfx, gif, config, sequence, detect, emoji, types, theme, flowdb, dagre_adapter, painter,
-       label, textmetrics, png
+       rasteroutput, label, textmetrics, png
 export scenes except loadMermaidFont
 export svg.SvgTextMode, svgpictures.toSvg
 
@@ -21,6 +21,10 @@ proc renderMermaidToImage*(text, fontPath: string, scale = 2.0, emojiFontPath = 
   defer: discard pvg_engine_term()
   let c = buildMermaidScene(text, fontPath, scale, emojiFontPath, themeName)
   RenderedImage(width: c.width, height: c.height, rgba: renderRgba(c.root, c.width, c.height))
+
+proc renderSequenceToImage*(text: string, th: FlowTheme = defaultTheme(), scale = 2.0): RenderedImage =
+  let (scene, bounds) = sequenceScene(text, th)
+  rasterizeScene(scene, bounds, th, 0.0, scale)
 
 proc renderMermaidToSvg*(text, fontPath: string, emojiFontPath = "", themeName = "", svgText = false): string =
   ## Vector output (scale 1). Text is outlined (exact, font-independent) unless svgText=true (live <text>).

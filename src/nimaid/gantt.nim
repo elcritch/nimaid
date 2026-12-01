@@ -1,6 +1,6 @@
 ## Gantt charts: parser + layout + painting (Mermaid default look: section bands, bars, grid, axis).
 import std/[strutils, math, options, tables, algorithm]
-import scenegraph, theme, label, textmetrics, scenepainter, drawkit
+import gfx, theme, label, textmetrics, painter, drawkit
 
 type
   GTask = object

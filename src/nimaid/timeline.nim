@@ -1,7 +1,7 @@
 ## Timeline diagrams (Mermaid `timeline`): grammar from timeline.jison, layout from timelineRenderer.ts + svgDraw.js.
 ## Horizontal (LR) layout. `timeline TD` is accepted and drawn as LR.
 import std/[strutils, math, options, sequtils]
-import scenegraph, theme, scenepainter, textmetrics, drawkit, chartheme, chartkit
+import gfx, theme, painter, textmetrics, drawkit, chartheme, chartkit
 
 type
   Period = object

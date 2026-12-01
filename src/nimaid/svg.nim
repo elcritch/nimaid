@@ -1,7 +1,7 @@
 ## SVG serialization and a Mermaid-to-SVG entry point.
 import std/[strformat, strutils, tables]
 
-import ./[scenegraph, scenes, textmetrics]
+import ./[gfx, scenes, textmetrics]
 import ./purevg/[core, fonts, painttypes]
 import ./private/svgformat
 
