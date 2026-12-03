@@ -3,15 +3,21 @@
 ## * Text is outlined by default: glyphs are defined once (<defs>) and placed with <use>, using the same
 ##   TTF layout engine as the raster output, so the SVG is pixel-faithful and needs no installed font.
 ##   `stText` emits live <text> instead (explicit baseline + textLength so it still fits the boxes).
-## * Emoji are flattened into native <path>/gradient definitions (no nested <svg>, no id rewriting),
+## * With a picture loader, emoji are flattened into native <path>/gradient definitions,
 ##   defined once per distinct emoji and re-used with <use>.
 import std/[strutils, strformat, tables, math]
-import gfx, purevg as real
-import purevg/[svgload, core]
+import ./[gfx, scenes, textmetrics]
+import ./purevg/[core, fonts, painttypes, pictures]
 
-type SvgTextMode* = enum stPaths, stText
+export scenes.Composed, scenes.buildMermaidSceneLoaded
+export textmetrics.initTextMetrics, textmetrics.initTextMetricsData
+
+type
+  SvgTextMode* = enum stPaths, stText
+  SvgPictureLoader* = proc(data: string): Picture {.nimcall.}
 
 const PtToPx = 96.0 / 72.0   # PureVG font sizes are points
+const DefaultSvgFontFamily* = "'DejaVu Sans', Verdana, 'Trebuchet MS', Arial, sans-serif"
 
 proc f(v: float): string =
   var s = formatFloat(v, ffDecimal, 2)
@@ -116,9 +122,9 @@ type Ctx = object
   mode: SvgTextMode
   fontFamily: string
   nGlyph, nPic, nGrad: int
-var cx: Ctx
+  loadPicture: SvgPictureLoader
 
-proc gradAttr(g: real.Pvg_Gradient, name: string): string =
+proc gradAttr(cx: var Ctx, g: Pvg_Gradient, name: string): string =
   inc cx.nGrad
   let id = &"lg{cx.nGrad}"
   var stops = ""
@@ -130,7 +136,7 @@ proc gradAttr(g: real.Pvg_Gradient, name: string): string =
   &" {name}=\"url(#{id})\""
 
 # ---------------------------------------------------------------- emoji / pictures
-proc paintAttr(pp: PicPaint, name, picId: string): string =
+proc paintAttr(cx: var Ctx, pp: PicPaint, name, picId: string): string =
   case pp.kind
   of 1:
     let r = int(round(pp.rgba[0] * 255)); let g = int(round(pp.rgba[1] * 255)); let b = int(round(pp.rgba[2] * 255))
@@ -154,10 +160,10 @@ proc paintAttr(pp: PicPaint, name, picId: string): string =
   else:
     if name == "fill": result = " fill=\"none\""
 
-proc pictureDef(svg: string): tuple[id: string, pic: Picture] =
+proc pictureDef(cx: var Ctx, svg: string): tuple[id: string, pic: Picture] =
   if svg in cx.picIds: return (cx.picIds[svg], cx.picCache[svg])
   var pic: Picture
-  try: pic = loadSvg(svg) except CatchableError: pic = nil
+  try: pic = cx.loadPicture(svg) except CatchableError: pic = nil
   if pic == nil or pic.shapes.len == 0: return ("", nil)
   inc cx.nPic
   let id = &"e{cx.nPic}"
@@ -165,10 +171,10 @@ proc pictureDef(svg: string): tuple[id: string, pic: Picture] =
   var body = &"<g id=\"{id}\">"
   for sh in pic.shapes:
     if sh.segs.len == 0: continue
-    var a = &"<path d=\"{relPath(sh.segs, dec)}\"" & paintAttr(sh.fill, "fill", id)
+    var a = &"<path d=\"{relPath(sh.segs, dec)}\"" & cx.paintAttr(sh.fill, "fill", id)
     if sh.fill.kind != 0 and sh.evenOdd: a.add " fill-rule=\"evenodd\""
     if sh.stroke.kind != 0 and sh.sw > 0:
-      a.add paintAttr(sh.stroke, "stroke", id) & &" stroke-width=\"{f(sh.sw)}\""
+      a.add cx.paintAttr(sh.stroke, "stroke", id) & &" stroke-width=\"{f(sh.sw)}\""
       if sh.join == 1: a.add " stroke-linejoin=\"round\""
       elif sh.join == 2: a.add " stroke-linejoin=\"bevel\""
       if sh.cap == 1: a.add " stroke-linecap=\"round\""
@@ -185,10 +191,10 @@ proc pictureDef(svg: string): tuple[id: string, pic: Picture] =
   (id, pic)
 
 # ---------------------------------------------------------------- text
-proc glyphId(font: string, code: int): string =
+proc glyphId(cx: var Ctx, font: string, code: int): string =
   let key = font & ":" & $code
   if key in cx.glyphIds: return cx.glyphIds[key]
-  let d = relPath(real.glyphSegs(font, code), 0)
+  let d = relPath(glyphSegs(font, code), 0)
   if d.len == 0: cx.glyphIds[key] = ""; return ""
   inc cx.nGlyph
   let id = &"g{cx.nGlyph}"
@@ -196,14 +202,9 @@ proc glyphId(font: string, code: int): string =
   cx.glyphIds[key] = id
   id
 
-proc emitText(n: Node, o: var string, op: string) =
+proc emitText(cx: var Ctx, n: Node, o: var string, op: string) =
   if n.text.strip().len == 0: return
-  let tp = real.pvg_text_new()
-  discard real.pvg_text_set_font(tp, n.font.cstring)
-  discard real.pvg_text_set_size(tp, cfloat(n.size))
-  discard real.pvg_text_set_text(tp, n.text.cstring)
-  discard real.pvg_text_align(tp, cfloat(n.ax), cfloat(n.ay))
-  let pl = real.placeGlyphs(tp)
+  let pl = placeGlyphs(n.font, n.text, cfloat(n.size).float, cfloat(n.ax).float, cfloat(n.ay).float)
   let tx = if n.hasT: n.tx else: 0.0
   let ty = if n.hasT: n.ty else: 0.0
   let sc = if n.hasS: n.sc else: 1.0
@@ -213,7 +214,7 @@ proc emitText(n: Node, o: var string, op: string) =
     if pl.glyphs.len == 0: return
     var uses = ""
     for g in pl.glyphs:
-      let id = glyphId(n.font, g.code)
+      let id = cx.glyphId(n.font, g.code)
       if id.len == 0: continue
       let xs = if g.x == 0: "" else: &" x=\"{f(g.x)}\""
       let ys = if g.y == 0: "" else: &" y=\"{f(g.y)}\""
@@ -234,40 +235,40 @@ proc emitText(n: Node, o: var string, op: string) =
     o.add &"<g xml:space=\"preserve\" font-family=\"{cx.fontFamily}\" font-size=\"{f(n.size * PtToPx)}\"{fill}{transformAttr(n)}{op}>{t}</g>\n"
 
 # ---------------------------------------------------------------- scene
-proc emit(n: Node, o: var string) =
+proc emit(cx: var Ctx, n: Node, o: var string) =
   let op = if n.opacity != 255: &" opacity=\"{f3(float(n.opacity) / 255.0)}\"" else: ""
   case n.kind
   of nkScene:
     let open = n.hasT or n.hasS or n.rot != 0 or n.opacity != 255
     if open: o.add &"<g{transformAttr(n)}{op}>\n"
-    for k in n.kids: emit(k, o)
+    for k in n.kids: cx.emit(k, o)
     if open: o.add "</g>\n"
   of nkShape:
     if n.cmds.len == 0: return
     var segs: seq[Seg]
     for c in n.cmds: segs.add Seg(op: c.op, v: c.v)
     var a = &"<path d=\"{relPath(segs, 2)}\""
-    if n.fillGrad != nil: a.add gradAttr(n.fillGrad, "fill")
+    if n.fillGrad != nil: a.add cx.gradAttr(n.fillGrad, "fill")
     elif n.hasFill: a.add rgbAttr(n.fill, "fill")
     else: a.add " fill=\"none\""
     if n.hasStroke and n.sw > 0:
-      if n.strokeGrad != nil: a.add gradAttr(n.strokeGrad, "stroke")
+      if n.strokeGrad != nil: a.add cx.gradAttr(n.strokeGrad, "stroke")
       else: a.add rgbAttr(n.stroke, "stroke")
       a.add &" stroke-width=\"{f(n.sw)}\""
-      if n.join == real.PVG_STROKE_JOIN_ROUND: a.add " stroke-linejoin=\"round\""
-      elif n.join == real.PVG_STROKE_JOIN_BEVEL: a.add " stroke-linejoin=\"bevel\""
-      if n.cap == real.PVG_STROKE_CAP_ROUND: a.add " stroke-linecap=\"round\""
-      elif n.cap == real.PVG_STROKE_CAP_SQUARE: a.add " stroke-linecap=\"square\""
+      if n.join == PVG_STROKE_JOIN_ROUND: a.add " stroke-linejoin=\"round\""
+      elif n.join == PVG_STROKE_JOIN_BEVEL: a.add " stroke-linejoin=\"bevel\""
+      if n.cap == PVG_STROKE_CAP_ROUND: a.add " stroke-linecap=\"round\""
+      elif n.cap == PVG_STROKE_CAP_SQUARE: a.add " stroke-linecap=\"square\""
       if n.dash.len > 0:
         var ds: seq[string]
         for v in n.dash: ds.add f(v)
         a.add &" stroke-dasharray=\"{ds.join(\",\")}\""
     o.add a & transformAttr(n) & op & "/>\n"
   of nkText:
-    emitText(n, o, op)
+    cx.emitText(n, o, op)
   of nkPicture:
-    if n.svg.len == 0: return
-    let (id, pic) = pictureDef(n.svg)
+    if n.svg.len == 0 or cx.loadPicture.isNil: return
+    let (id, pic) = cx.pictureDef(n.svg)
     if id.len == 0: return
     let pw = if n.pw > 0: n.pw else: pic.w
     let ph = if n.ph > 0: n.ph else: pic.h
@@ -280,13 +281,28 @@ proc emit(n: Node, o: var string) =
     parts.add &"scale({ff(ps)})"
     o.add &"<use xlink:href=\"#{id}\" transform=\"{parts.join(\" \")}\"{op}/>\n"
 
-proc toSvg*(root: Node, w, h: int, bg: array[4, uint8],
-            fontFamily = "'DejaVu Sans', Verdana, 'Trebuchet MS', Arial, sans-serif",
-            textMode = stPaths): string =
-  cx = Ctx(mode: textMode, fontFamily: fontFamily)
+proc toSvgWithPictureLoader*(root: Node, w, h: int, fontFamily: string,
+                             textMode: SvgTextMode, loadPicture: SvgPictureLoader): string =
+  ## Serialize a scene, using the supplied loader for embedded pictures.
+  var cx = Ctx(mode: textMode, fontFamily: fontFamily, loadPicture: loadPicture)
   var body = ""
-  emit(root, body)
+  cx.emit(root, body)
   result = &"<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\" role=\"img\">\n"
   if cx.defs.len > 0: result.add "<defs>\n" & cx.defs & "</defs>\n"
   result.add body
   result.add "</svg>\n"
+
+proc toSvg*(root: Node, w, h: int, bg: array[4, uint8],
+            fontFamily = DefaultSvgFontFamily, textMode = stPaths): string =
+  ## Serialize a scene as SVG. The scene itself contains its background.
+  toSvgWithPictureLoader(root, w, h, fontFamily, textMode, nil)
+
+proc toSvg*(scene: Composed, textMode = stPaths): string =
+  ## Serialize a composed Mermaid scene as SVG.
+  toSvgWithPictureLoader(scene.root, scene.width, scene.height, DefaultSvgFontFamily, textMode, nil)
+
+proc renderMermaidToSvg*(text, fontPath: string, themeName = "", svgText = false): string =
+  ## Render Mermaid as SVG using the supplied TrueType font.
+  loadMermaidFont(fontPath)
+  let scene = buildMermaidSceneLoaded(text, 1.0, themeName)
+  toSvg(scene, textMode = (if svgText: stText else: stPaths))

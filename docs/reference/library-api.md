@@ -101,12 +101,25 @@ Initialise the engine first (`pvg_engine_init(0)`, imported with `from nimaid/pu
 
 ## Scene recording and SVG
 
+Import `nimaid/svg` to render Mermaid without the raster codecs or the NanoSVG picture loader. Add the package's `src` directory to the Nim search path when building from a checkout. The bundled Dagre implementation is available under `nimaid/dagre` on the same path.
+
 ```nim
-# nimaid/gfx — same pvg_* function names as the engine, but records a scene graph
+import nimaid/svg
+
+let diagram = renderMermaidToSvg("flowchart LR\n  A --> B", "fonts/DejaVuSans.ttf")
+```
+
+Applications that load a font once can use `initTextMetrics` or `initTextMetricsData`, then `buildMermaidSceneLoaded` and `toSvg(scene)`. For embedded SVG pictures, including color emoji, use the full `nimaid` API.
+
+`nimaid/sequence` provides sequence parsing and scene composition. Import `nimaid` for `renderSequenceToImage`, or `nimaid/rasteroutput` for the low-level raster functions.
+
+```nim
+# nimaid/gfx records a scene. nimaid/rasteroutput replays it to RGBA.
 proc renderRgba*(root: Node, w, h: int): seq[byte]
 
 # nimaid/svg
 type SvgTextMode* = enum stPaths, stText
+proc toSvg*(scene: Composed, textMode = stPaths): string
 proc toSvg*(root: Node, w, h: int, bg: array[4, uint8],
             fontFamily = "'DejaVu Sans', Verdana, 'Trebuchet MS', Arial, sans-serif",
             textMode = stPaths): string

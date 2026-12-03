@@ -1,9 +1,9 @@
 import std/[tables, sets, strutils, math, algorithm, os, json]
 import types, flowdb, geom, linewithoffset, edges
-import dagre/graphlib
+import ./dagre/graphlib
 import label, outline, shapes, shapereg
-import dagre/layout
-import dagre/order
+import ./dagre/layout
+import ./dagre/order
 
 type
   SelfLoopSegment = object

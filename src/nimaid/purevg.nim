@@ -1,13 +1,13 @@
 ## PureVG: pure-Nim 2D vector engine (shapes, strokes, text, SVG pictures) with a small C-style API.
 ## No shared library. Layers: purevg/core (math) -> raster -> stroke -> ttf -> this scene/canvas.
-import std/[tables, os, math, strutils, unicode]
-import purevg/[core, raster, stroke, ttf, svgload]
+import std/[tables, math, strutils]
+import purevg/[core, fonts, painttypes, raster, stroke, ttf, svgload]
+
+export painttypes except Ramp, gradientRamp
+export fonts.pvg_font_load_data, fonts.pvg_font_load, fonts.pvg_font_unload
+export fonts.GlyphPlace, fonts.LinePlace, fonts.TextPlace, fonts.glyphSegs
 
 type
-  Pvg_Result* = enum
-    PVG_RESULT_SUCCESS = 0, PVG_RESULT_INVALID_ARGUMENT, PVG_RESULT_INSUFFICIENT_CONDITION,
-    PVG_RESULT_FAILED_ALLOCATION, PVG_RESULT_MEMORY_CORRUPTION, PVG_RESULT_NOT_SUPPORTED,
-    PVG_RESULT_SYSTEM_ERROR, PVG_RESULT_UNKNOWN = 255
   Pvg_Colorspace* = enum
     PVG_COLORSPACE_ABGR8888 = 0, PVG_COLORSPACE_ARGB8888, PVG_COLORSPACE_ABGR8888S,
     PVG_COLORSPACE_ARGB8888S, PVG_COLORSPACE_GRAYSCALE8, PVG_COLORSPACE_XBGR8888,
@@ -15,21 +15,11 @@ type
   Pvg_Engine_Option* = enum
     PVG_ENGINE_OPTION_NONE = 0, PVG_ENGINE_OPTION_DEFAULT = 1,
     PVG_ENGINE_OPTION_SMART_RENDER = 2, PVG_ENGINE_OPTION_ALIASED = 4
-  Pvg_Stroke_Cap* = enum PVG_STROKE_CAP_BUTT = 0, PVG_STROKE_CAP_ROUND, PVG_STROKE_CAP_SQUARE
-  Pvg_Stroke_Join* = enum PVG_STROKE_JOIN_MITER = 0, PVG_STROKE_JOIN_ROUND, PVG_STROKE_JOIN_BEVEL
   Pvg_Point* = object
     x*, y*: cfloat
   Pvg_Text_Metrics* = object
     ascent*, descent*, linegap*, advance*: cfloat
 
-  Pvg_Stop* = object
-    offset*: float
-    r*, g*, b*, a*: uint8
-  Pvg_Gradient* = ref object
-    ## linear gradient in the shape's own coordinate space (like SVG gradientUnits="userSpaceOnUse")
-    x1*, y1*, x2*, y2*: float
-    stops*: seq[Pvg_Stop]
-    ramp: ref Ramp
   PaintKind = enum pkScene, pkShape, pkText, pkPicture
   PaintObj = object
     kind: PaintKind
@@ -62,28 +52,9 @@ type
   Pvg_Animation* = pointer
   Pvg_Saver* = pointer
 
-const DPI = 96.0 / 72.0
-var fonts: Table[string, Font]
-var defaultFont: Font
-
 # ---------------------------------------------------------------- engine / fonts
 proc pvg_engine_init*(threads: cuint): Pvg_Result = PVG_RESULT_SUCCESS
 proc pvg_engine_term*(): Pvg_Result = PVG_RESULT_SUCCESS
-
-proc pvg_font_load_data*(name: cstring, data: cstring, size: uint32, mimetype: cstring, copy: bool): Pvg_Result =
-  var s = newString(size.int)
-  if size > 0: copyMem(addr s[0], data, size.int)
-  let f = parseFont(s)
-  if f == nil: return PVG_RESULT_NOT_SUPPORTED
-  fonts[$name] = f
-  if defaultFont == nil: defaultFont = f
-  PVG_RESULT_SUCCESS
-proc pvg_font_load*(path: cstring): Pvg_Result =
-  if not fileExists($path): return PVG_RESULT_INVALID_ARGUMENT
-  let s = readFile($path)
-  pvg_font_load_data(cstring(splitFile($path).name), cstring(s), uint32(s.len), "ttf", true)
-proc pvg_font_unload*(path: cstring): Pvg_Result =
-  fonts.del(splitFile($path).name); PVG_RESULT_SUCCESS
 
 # ---------------------------------------------------------------- paint construction
 proc newPaint(k: PaintKind): Pvg_Paint =
@@ -153,37 +124,10 @@ proc pvg_shape_append_rect*(p: Pvg_Paint, x, y, w, h, rx, ry: cfloat, cw: bool):
   PVG_RESULT_SUCCESS
 proc pvg_shape_set_fill_color*(p: Pvg_Paint, r, g, b, a: uint8): Pvg_Result =
   p.fill = [r, g, b, a]; p.hasFill = true; PVG_RESULT_SUCCESS
-proc pvg_linear_gradient_new*(x1, y1, x2, y2: cfloat): Pvg_Gradient =
-  Pvg_Gradient(x1: x1, y1: y1, x2: x2, y2: y2)
-proc pvg_gradient_add_stop*(g: Pvg_Gradient, offset: cfloat, r, gr, b, a: uint8): Pvg_Result =
-  if g == nil: return PVG_RESULT_INVALID_ARGUMENT
-  g.stops.add Pvg_Stop(offset: offset, r: r, g: gr, b: b, a: a); g.ramp = nil; PVG_RESULT_SUCCESS
 proc pvg_shape_set_fill_gradient*(p: Pvg_Paint, g: Pvg_Gradient): Pvg_Result =
   p.fillGrad = g; PVG_RESULT_SUCCESS
 proc pvg_shape_set_stroke_gradient*(p: Pvg_Paint, g: Pvg_Gradient): Pvg_Result =
   p.strokeGrad = g; PVG_RESULT_SUCCESS
-
-proc rampOf(g: Pvg_Gradient): ref Ramp =
-  if g.ramp != nil: return g.ramp
-  new(g.ramp)
-  let n = g.stops.len
-  proc col(st: Pvg_Stop): array[4, float32] = [st.r.float32 / 255, st.g.float32 / 255, st.b.float32 / 255, st.a.float32 / 255]
-  for i in 0 .. 255:
-    let u = i.float / 255
-    if n == 0: g.ramp[][i] = [0'f32, 0, 0, 0]
-    elif u <= g.stops[0].offset: g.ramp[][i] = col(g.stops[0])
-    elif u >= g.stops[n - 1].offset: g.ramp[][i] = col(g.stops[n - 1])
-    else:
-      for k in 0 ..< n - 1:
-        let a = g.stops[k]
-        let b = g.stops[k + 1]
-        if u >= a.offset and u <= b.offset:
-          let t = if b.offset == a.offset: 0.0 else: (u - a.offset) / (b.offset - a.offset)
-          let ca = col(a)
-          let cb = col(b)
-          for c in 0 .. 3: g.ramp[][i][c] = ca[c] + (cb[c] - ca[c]) * t.float32
-          break
-  g.ramp
 
 proc gradientXf(g: Pvg_Gradient): array[6, float] =
   ## nanosvg-style unit-space transform for a linear gradient: parameter = t1*x + t3*y + t5
@@ -212,84 +156,16 @@ proc pvg_text_set_color*(p: Pvg_Paint, r, g, b: uint8): Pvg_Result = p.color = [
 proc pvg_text_align*(p: Pvg_Paint, x, y: cfloat): Pvg_Result = p.ax = x; p.ay = y; PVG_RESULT_SUCCESS
 proc pvg_text_layout*(p: Pvg_Paint, w, h: cfloat): Pvg_Result = PVG_RESULT_SUCCESS
 
-proc fontOf(p: Pvg_Paint): Font =
-  if p.font in fonts: fonts[p.font] else: defaultFont
-
-type
-  GlyphPlace* = object
-    code*: int
-    x*, y*: float            ## baseline origin in font units (y-down), alignment applied
-    line*: int
-  LinePlace* = object
-    text*: string
-    x*, y*, width*: float    ## font units; (x, y) = line start on the baseline-relative grid
-    unmapped*: bool          ## line has characters the font lacks
-  TextPlace* = object
-    scale*: float            ## px per font unit
-    ascentPx*: float
-    lineAdvance*: float      ## font units
-    lineCount*: int
-    glyphs*: seq[GlyphPlace]
-    lines*: seq[LinePlace]
-
 proc placeGlyphs*(p: Pvg_Paint): TextPlace =
-  ## Text layout: kerning, line advance (ascent - descent + lineGap), per-line alignment.
-  let f = fontOf(p)
-  result.lineCount = 1
-  if f == nil or p.size <= 0: return
-  let s = p.size * DPI / f.unitsPerEm.float
-  result.scale = s; result.ascentPx = f.ascent.float * s; result.lineAdvance = f.lineAdvance
-  var cursor, y = 0.0
-  var lastGid = -1
-  var cur = LinePlace()
-  template endLine() =
-    cur.width = cursor; cur.y = y; result.lines.add cur
-  for code in codepoints(p.text):
-    if code == 10:
-      endLine(); cursor = 0; y += f.lineAdvance; cur = LinePlace(); inc result.lineCount
-      continue
-    if code == 13: continue
-    cur.text.add $Rune(code)
-    let g = f.glyph(code)
-    if g.gid == 0: cur.unmapped = true; continue     # unmapped: skipped, no advance
-    let kx = if lastGid >= 0: f.kernPair(lastGid, g.gid) else: 0.0
-    result.glyphs.add GlyphPlace(code: code, x: cursor + kx, y: y, line: result.lines.len)
-    cursor += g.advance + kx
-    lastGid = g.gid
-  endLine()
-  let h = result.lineCount.float * f.lineAdvance
-  for ln in result.lines.mitems:
-    ln.x = -ln.width * p.ax; ln.y -= h * p.ay
-  for g in result.glyphs.mitems:
-    g.x += result.lines[g.line].x; g.y -= h * p.ay
-
-proc glyphSegs*(fontName: string, code: int): seq[Seg] =
-  ## One glyph outline in font units (y-down); moveTo/lineTo/quadTo(Q)/close.
-  let f = if fontName in fonts: fonts[fontName] else: defaultFont
-  if f != nil: result = f.glyph(code).segs
-
-type TextLayout = object
-  segs: seq[Seg]          ## font units, y-down, align applied
-  lines: int
-  mat: Mat                ## font units -> paint-local px
+  placeGlyphs(p.font, p.text, p.size, p.ax, p.ay)
 
 proc layoutText(p: Pvg_Paint): TextLayout =
-  let pl = placeGlyphs(p)
-  result.lines = pl.lineCount
-  let f = fontOf(p)
-  if f == nil or p.size <= 0: return
-  result.mat = Mat(a: pl.scale, d: pl.scale, f: pl.ascentPx)
-  for g in pl.glyphs:
-    for sg in f.glyph(g.code).segs:
-      var t = sg
-      for k in 0..<npts(sg.op):
-        t.v[2*k] += g.x; t.v[2*k + 1] += g.y
-      result.segs.add t
+  layoutText(p.font, p.text, p.size, p.ax, p.ay)
 
 proc pvg_text_get_text_metrics*(p: Pvg_Paint, m: ptr Pvg_Text_Metrics): Pvg_Result =
-  let f = fontOf(p)
+  let f = registeredFont(p.font)
   if f == nil: return PVG_RESULT_INSUFFICIENT_CONDITION
-  let s = p.size * DPI / f.unitsPerEm.float
+  let s = p.size * TextDpi / f.unitsPerEm.float
   m.ascent = f.ascent.float * s; m.descent = f.descent.float * s
   m.linegap = f.lineGap.float * s; m.advance = f.lineAdvance * s
   PVG_RESULT_SUCCESS
@@ -353,7 +229,7 @@ proc render(L: var Layer, p: Pvg_Paint, parent: Mat) =
   of pkShape:
     let polys = flatten(p.segs, m)
     if p.fillGrad != nil:
-      L.blendGradient(rasterize(polys, false, L.w, L.h), rampOf(p.fillGrad), false, gradientXf(p.fillGrad), inverse(m), op)
+      L.blendGradient(rasterize(polys, false, L.w, L.h), gradientRamp(p.fillGrad), false, gradientXf(p.fillGrad), inverse(m), op)
     elif p.hasFill and p.fill[3] > 0:
       let (r, g, b, a) = cvt(p.fill)
       L.blend(rasterize(polys, false, L.w, L.h), r, g, b, a * op)
@@ -363,7 +239,7 @@ proc render(L: var Layer, p: Pvg_Paint, parent: Mat) =
       for v in p.dash: d.add v * sc
       let sp = strokePolys(polys, p.sw * sc, Cap(ord(p.cap)), Join(ord(p.join)), d)
       if p.strokeGrad != nil:
-        L.blendGradient(rasterize(sp, false, L.w, L.h), rampOf(p.strokeGrad), false, gradientXf(p.strokeGrad), inverse(m), op)
+        L.blendGradient(rasterize(sp, false, L.w, L.h), gradientRamp(p.strokeGrad), false, gradientXf(p.strokeGrad), inverse(m), op)
       else:
         let (r, g, b, a) = cvt(p.stroke)
         L.blend(rasterize(sp, false, L.w, L.h), r, g, b, a * op)

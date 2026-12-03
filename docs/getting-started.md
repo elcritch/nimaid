@@ -25,7 +25,7 @@ git clone <your-repo-url> nimaid && cd nimaid
 nim c -d:release -o:bin/nimaid src/nimaid_cli.nim
 ```
 
-The project's `nim.cfg` already points Nim at `src/` and the bundled `dagre_nim/src/`, so no extra flags are required.
+The project's `nim.cfg` points Nim at `src/`, which also contains the bundled Dagre modules.
 Check it worked:
 
 ```sh

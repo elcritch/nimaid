@@ -1,5 +1,5 @@
 import std/[tables, strutils, math]
-import curves, textmetrics, gfx, label, png, types, theme, geom, shapes, styles, edges, clusters, dagre_adapter, flowdb
+import curves, textmetrics, gfx, label, types, theme, geom, shapes, styles, edges, clusters, dagre_adapter, flowdb
 
 proc drawPolygon(shape: Pvg_Paint, pts: seq[Point]) =
   if pts.len < 3: return
@@ -217,10 +217,6 @@ proc diagramBounds*(res: LayoutResult): DiagramBounds =
     result.maxX = max(result.maxX, cx + tw / 2)
     result.minY -= TitleBand
 
-type RenderedImage* = object
-  width*, height*: int
-  rgba*: seq[byte]   ## straight RGBA8 bytes, row-major
-
 type Composed* = object
   root*: Node
   width*, height*: int
@@ -241,18 +237,3 @@ proc composeScene*(content: Pvg_Paint, b: DiagramBounds, th: FlowTheme,
   if scale != 1.0: discard pvg_paint_scale(scaled, cfloat(scale))
   discard pvg_scene_add(outer, scaled)
   Composed(root: outer, width: w, height: h)
-
-proc rasterizeScene*(content: Pvg_Paint, b: DiagramBounds, th: FlowTheme,
-                     margin = 16.0, scale = 2.0): RenderedImage =
-  let c = composeScene(content, b, th, margin, scale)
-  RenderedImage(width: c.width, height: c.height, rgba: renderRgba(c.root, c.width, c.height))
-
-proc renderToImage*(res: LayoutResult, th: FlowTheme = defaultTheme(),
-                    margin = 16.0, scale = 2.0): RenderedImage =
-  ## Rasterises the laid-out flowchart (call pvg_engine_init first).
-  rasterizeScene(paintDiagram(res, th), diagramBounds(res), th, margin, scale)
-
-proc renderToPngFile*(res: LayoutResult, path: string, th: FlowTheme = defaultTheme(),
-                      margin = 16.0, scale = 2.0) =
-  let img = renderToImage(res, th, margin, scale)
-  writePng(path, img.rgba, img.width, img.height)

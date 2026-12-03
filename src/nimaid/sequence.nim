@@ -761,7 +761,3 @@ proc sequenceScene*(text: string, th: FlowTheme): (Pvg_Paint, painter.DiagramBou
   let doc = parseSequence(stripAnyComments(stripDirectives(fm.text)))
   if fm.title.len > 0: doc.title = fm.title
   layoutAndPaint(doc, th)
-
-proc renderSequenceToImage*(text: string, th: FlowTheme = defaultTheme(), scale = 2.0): RenderedImage =
-  let (scene, bounds) = sequenceScene(text, th)
-  rasterizeScene(scene, bounds, th, 0.0, scale)

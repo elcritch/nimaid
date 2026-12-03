@@ -9,7 +9,7 @@ Install Nim ≥ 2.0 ([nim-lang.org/install](https://nim-lang.org/install.html)) 
 You compiled a file from **outside** the repository, so `nim.cfg` (which sets the search paths) was not applied. Add them explicitly:
 
 ```sh
-nim c --path:/path/to/nimaid/src --path:/path/to/nimaid/dagre_nim/src myprog.nim
+nim c --path:/path/to/nimaid/src myprog.nim
 ```
 
 ### `failed: cannot load font …`

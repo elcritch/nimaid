@@ -1,6 +1,6 @@
 ## Draw ONCE into a recording scene, then export it as raster pixels AND as SVG.
 ## `gfx` has the same pvg_* API as the engine, but records a scene graph instead of drawing.
-import nimaid/[gfx, svg, png]
+import nimaid/[gfx, svg, rasteroutput, png]
 from nimaid/purevg import pvg_engine_init, pvg_font_load
 
 discard pvg_engine_init(0)

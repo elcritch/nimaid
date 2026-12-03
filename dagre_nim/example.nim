@@ -1,4 +1,4 @@
-import src/dagre
+import nimaid/dagre
 
 # --- basic layout -----------------------------------------------------------
 let g = newGraph(multigraph = true, compound = true)

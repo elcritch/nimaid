@@ -1,8 +1,7 @@
 ## Recording scene graph exposing the same function names the painters already use (pvg_shape_*, pvg_scene_*, ...).
 ## One drawing pass can be replayed to PureVG (raster: PNG/GIF) or serialised to SVG (svg.nim).
-import std/math
-import purevg as real
-export real.Pvg_Result, real.Pvg_Stroke_Cap, real.Pvg_Stroke_Join
+import purevg/painttypes
+export painttypes.Pvg_Result, painttypes.Pvg_Stroke_Cap, painttypes.Pvg_Stroke_Join
 
 type
   NodeKind* = enum nkScene, nkShape, nkText, nkPicture
@@ -21,7 +20,7 @@ type
     fill*: array[4, uint8]
     sw*: float
     hasStroke*: bool
-    fillGrad*, strokeGrad*: real.Pvg_Gradient     ## optional linear gradients (override the solid colours)
+    fillGrad*, strokeGrad*: Pvg_Gradient     ## optional linear gradients (override the solid colours)
     stroke*: array[4, uint8]
     dash*: seq[float]
     join*: Pvg_Stroke_Join
@@ -115,9 +114,9 @@ proc pvg_shape_set_fill_color*(n: Node, r, g, b, a: uint8): Pvg_Result =
 proc pvg_shape_set_stroke_width*(n: Node, w: cfloat): Pvg_Result =
   n.sw = float(w)
   PVG_RESULT_SUCCESS
-proc pvg_shape_set_fill_gradient*(n: Node, g: real.Pvg_Gradient): Pvg_Result =
+proc pvg_shape_set_fill_gradient*(n: Node, g: Pvg_Gradient): Pvg_Result =
   n.fillGrad = g; PVG_RESULT_SUCCESS
-proc pvg_shape_set_stroke_gradient*(n: Node, g: real.Pvg_Gradient): Pvg_Result =
+proc pvg_shape_set_stroke_gradient*(n: Node, g: Pvg_Gradient): Pvg_Result =
   n.strokeGrad = g; n.hasStroke = true; PVG_RESULT_SUCCESS
 proc pvg_shape_set_stroke_color*(n: Node, r, g, b, a: uint8): Pvg_Result =
   n.hasStroke = true
@@ -157,62 +156,3 @@ proc pvg_picture_load_data*(n: Node, data: cstring, size: uint32, mime: cstring,
 proc pvg_picture_set_size*(n: Node, w, h: cfloat): Pvg_Result =
   n.pw = float(w); n.ph = float(h)
   PVG_RESULT_SUCCESS
-
-# ---------------------------------------------------------------------------
-# replay to PureVG
-# ---------------------------------------------------------------------------
-proc toReal(n: Node): real.Pvg_Paint =
-  var p: real.Pvg_Paint
-  case n.kind
-  of nkScene:
-    p = real.pvg_scene_new()
-    for k in n.kids: discard real.pvg_scene_add(p, toReal(k))
-  of nkShape:
-    p = real.pvg_shape_new()
-    for c in n.cmds:
-      case c.op
-      of 'M': discard real.pvg_shape_move_to(p, cfloat(c.v[0]), cfloat(c.v[1]))
-      of 'L': discard real.pvg_shape_line_to(p, cfloat(c.v[0]), cfloat(c.v[1]))
-      of 'C': discard real.pvg_shape_cubic_to(p, cfloat(c.v[0]), cfloat(c.v[1]), cfloat(c.v[2]), cfloat(c.v[3]), cfloat(c.v[4]), cfloat(c.v[5]))
-      else: discard real.pvg_shape_close(p)
-    if n.hasFill: discard real.pvg_shape_set_fill_color(p, n.fill[0], n.fill[1], n.fill[2], n.fill[3])
-    if n.fillGrad != nil: discard real.pvg_shape_set_fill_gradient(p, n.fillGrad)
-    if n.hasStroke and n.sw > 0:
-      discard real.pvg_shape_set_stroke_width(p, cfloat(n.sw))
-      discard real.pvg_shape_set_stroke_color(p, n.stroke[0], n.stroke[1], n.stroke[2], n.stroke[3])
-      if n.strokeGrad != nil: discard real.pvg_shape_set_stroke_gradient(p, n.strokeGrad)
-      discard real.pvg_shape_set_stroke_join(p, n.join)
-      discard real.pvg_shape_set_stroke_cap(p, n.cap)
-      if n.dash.len > 0:
-        var d = newSeq[cfloat](n.dash.len)
-        for i, v in n.dash: d[i] = cfloat(v)
-        discard real.pvg_shape_set_stroke_dash(p, addr d[0], uint32(d.len), 0.0)
-  of nkText:
-    p = real.pvg_text_new()
-    discard real.pvg_text_set_font(p, n.font.cstring)
-    discard real.pvg_text_set_size(p, cfloat(n.size))
-    discard real.pvg_text_set_text(p, n.text.cstring)
-    discard real.pvg_text_set_color(p, n.color[0], n.color[1], n.color[2])
-    discard real.pvg_text_align(p, cfloat(n.ax), cfloat(n.ay))
-  of nkPicture:
-    p = real.pvg_picture_new()
-    if real.pvg_picture_load_data(p, n.svg.cstring, uint32(n.svg.len), "svg", nil, true) == real.PVG_RESULT_SUCCESS:
-      discard real.pvg_picture_set_size(p, cfloat(n.pw), cfloat(n.ph))
-  if n.hasT: discard real.pvg_paint_translate(p, cfloat(n.tx), cfloat(n.ty))
-  if n.hasS: discard real.pvg_paint_scale(p, cfloat(n.sc))
-  if n.rot != 0: discard real.pvg_paint_rotate(p, cfloat(n.rot))
-  if n.opacity != 255: discard real.pvg_paint_set_opacity(p, uint8(n.opacity))
-  p
-
-proc renderRgba*(root: Node, w, h: int): seq[byte] =
-  ## Rasterises with PureVG's software canvas (pvg_engine_init must have been called).
-  var buf = newSeq[uint32](w * h)
-  let canvas = real.pvg_swcanvas_create(real.PVG_ENGINE_OPTION_DEFAULT)
-  discard real.pvg_swcanvas_set_target(canvas, addr buf[0], uint32(w), uint32(w), uint32(h), real.PVG_COLORSPACE_ABGR8888S)
-  discard real.pvg_canvas_add(canvas, toReal(root))
-  discard real.pvg_canvas_update(canvas)
-  discard real.pvg_canvas_draw(canvas, true)
-  discard real.pvg_canvas_sync(canvas)
-  result = newSeq[byte](w * h * 4)
-  copyMem(addr result[0], addr buf[0], w * h * 4)
-  discard real.pvg_canvas_destroy(canvas)

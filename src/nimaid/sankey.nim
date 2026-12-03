@@ -2,7 +2,7 @@
 ## (node values, depth/height, layers + alignment, 6-iteration relaxation with collision resolution, link breadths).
 import std/[strutils, math, options, json, tables, algorithm]
 import gfx, theme, painter, textmetrics, drawkit, config, chartheme, chartkit
-from purevg import pvg_linear_gradient_new, pvg_gradient_add_stop, Pvg_Gradient
+from purevg/painttypes import pvg_linear_gradient_new, pvg_gradient_add_stop, Pvg_Gradient
 
 type
   SNode = ref object
